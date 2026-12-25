@@ -24,6 +24,10 @@ button{cursor:pointer}
 .bar .info{font-size:13px;color:#D5E0EA}
 .bar .info b{color:var(--hi);font-size:16px}
 .banner{background:var(--hi);padding:7px 14px;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sync{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 14px;font-size:12.5px;color:var(--muted);background:#fff;border-bottom:1px solid var(--grid)}
+.sync[hidden]{display:none}
+.sync.ok{color:var(--ok)}.sync.warn{background:#FFF1D6;color:#6B4700}.sync.bad{background:#FBE4E1;color:#A32A1F}
+.sync input{flex:1 1 240px;max-width:420px;padding:5px 8px;border:1px solid var(--navy);border-radius:4px;background:#fff;color:var(--ink)}
 .tabs{display:flex;gap:2px;background:#DCE5EC;padding:5px 8px 0;overflow-x:auto;flex:none;border-bottom:1px solid var(--grid)}
 .tab{flex:none;border:1px solid var(--grid);border-bottom:0;border-radius:6px 6px 0 0;background:#EEF2F6;padding:7px 12px;font-weight:600;color:var(--muted);white-space:nowrap}
 .tab small{font-weight:400;margin-left:6px}
@@ -79,12 +83,13 @@ td.st{text-align:center;font-weight:700}td.st.good{background:var(--okbg);color:
 .btn.red{border-color:#A32A1F;color:#A32A1F}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 16px;border-radius:5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
-@media print{body{display:block}.tabs,.tools,#toast{display:none}.sheet{overflow:visible}thead th{position:static}}
+@media print{body{display:block}.tabs,.tools,.sync,#toast{display:none}.sheet{overflow:visible}thead th{position:static}}
 </style>
 </head>
 <body>
 <div id="banner"></div>
 <header class="bar"><h1>උසස් පෙළ 2027 අධ්‍යයන සැලැස්ම</h1><div class="info">විභාගයට තව දින <b data-d="days"></b> &nbsp;|&nbsp; <span data-d="sub"></span></div></header>
+<div class="sync" id="sync" role="status" hidden></div>
 <nav class="tabs" role="tablist" id="tabs"></nav>
 <main class="sheet" id="sheet"></main>
 <div id="toast" role="status"></div>
@@ -110,10 +115,11 @@ const blank=()=>({set:{},b:{},m:{},p:{},h:{},n:{}});
 let S=blank(), RO=false, TAB='plan', PV='model';
 
 function clean(o){const s=blank();if(o&&typeof o==='object')for(const k in s)if(o[k]&&typeof o[k]==='object')s[k]=o[k];
+  delete s.set.auto;delete s.set.lastDl;
   for(const id in s.b){const x=s.b[id],b=BY[id];if(b&&x&&x.t&&x.s===undefined)x.s=(1<<b.subs.length)-1;if(x)delete x.t}
   for(const w in s.m){const x=s.m[w],o=ORDER[(w-1)%3];if(!x)continue;for(const q of['i','ii'])if(x[q]!==undefined){if(x[o+'-'+q]===undefined)x[o+'-'+q]=x[q];delete x[q]}}return s}
 function load(){try{return clean(JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){return blank()}}
-function save(){if(RO)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('මෙම බ්‍රවුසරයේ සුරැකීමට නොහැක. ප්‍රගතිය ගොනුවකට බාගන්න.')}}
+function save(){if(RO||VIEW)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('මෙම බ්‍රවුසරයේ සුරැකීමට නොහැක. ප්‍රගතිය ගොනුවකට බාගන්න.')}}
 function get(k){const a=k.split(':');
   if(a[0]==='u')return!!((((S.b[a[1]]||{}).s|0)>>+a[2])&1);
   if(a[0]==='b')return(S.b[a[1]]||{})[a[2]];
@@ -146,7 +152,7 @@ function weekItems(w){let d=0,t=0;
   const m=S.m[w]||{};for(const c of MCOL){t++;if(isNum(m[c.k]))d++}
   return[d,t]}
 
-const dis=()=>RO?'disabled':'';
+const dis=()=>RO||VIEW?'disabled':'';
 const ck=k=>`<input type="checkbox" data-k="${k}" ${get(k)?'checked':''} ${dis()}>`;
 const num=(k,l)=>`<input type="number" inputmode="decimal" min="0" max="100" step="any" data-k="${k}" value="${esc(get(k)??'')}" aria-label="${l}" ${dis()}>`;
 const tbl=(a,at='')=>`<table ${at} style="width:${a.reduce((x,y)=>x+y,0)}px"><colgroup>${a.map(w=>`<col style="width:${w}px">`).join('')}</colgroup>`;
@@ -241,7 +247,7 @@ function refresh(){for(const e of $$('[data-d]')){const[k,a]=e.dataset.d.split(/
 function render(){$('#sheet').innerHTML=SHEETS[TAB]?SHEETS[TAB]():SHEETS.lessons(TAB);
   $('#tabs').innerHTML=TABS.map(t=>`<button class="tab" role="tab" type="button" data-tab="${t[0]}" ${SUB[t[0]]?`data-s="${t[0]}"`:''} aria-selected="${TAB===t[0]}">${t[1]}${SUB[t[0]]?`<small data-d="tc:${t[0]}"></small>`:''}</button>`).join('');
   $('#banner').innerHTML=RO?`<div class="banner">මෙය සබැඳියකින් ලැබුණු ප්‍රගතියකි. බැලීමට පමණි. <button class="btn" type="button" data-act="adopt">මෙම උපාංගයට සුරකින්න</button><button class="btn" type="button" data-act="mine">මගේ සැලැස්මට යන්න</button></div>`:'';
-  refresh();$('#sheet').scrollTop=0;$('#sheet').scrollLeft=0}
+  refresh();syncUI();$('#sheet').scrollTop=0;$('#sheet').scrollLeft=0}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
 
 const b64u=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -249,24 +255,121 @@ const ub64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.c
 async function pipe(bytes,T){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer())}
 async function encode(o){const raw=new TextEncoder().encode(JSON.stringify(o));try{if(window.CompressionStream)return'z'+b64u(await pipe(raw,CompressionStream))}catch(e){}return'j'+b64u(raw)}
 async function decode(s){const u=ub64(s.slice(1));return JSON.parse(new TextDecoder().decode(s[0]==='z'?await pipe(u,DecompressionStream):u))}
+/* ---------- progress.json in the GitHub repository ----------
+   Anyone can read the file (the repository is public). Writing needs a fine-grained access key, pasted once on each
+   device. The key stays in that browser only: it is never written into progress.json and must never be put in this page. */
+const GH=(()=>{const h=location.hostname.match(/^([^.]+)\.github\.io$/i),p=location.pathname.split('/').filter(Boolean)[0];
+  return{o:h?h[1]:'kavidu527',r:h&&p&&!/\.html?$/i.test(p)?p:'al-plan',f:'progress.json'}})();
+const GKEY='al2027-github-key',GMETA='al2027-github',J=JSON.stringify;
+let TOK='',VIEW=false,SHA=null,BASE=null,ST='load',AT='',PT=0,RT=0,WAIT=5000,PUSHING=false,AGAIN=false,SYNCING=false,PULLED=0;
+try{TOK=localStorage.getItem(GKEY)||'';const m=JSON.parse(localStorage.getItem(GMETA)||'null');if(m){SHA=m.sha||null;BASE=m.base||null}}catch(e){}
+function download(name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([J(S,null,1)],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+/* the saved form of the progress: keys sorted, empty entries dropped, so equal progress always gives equal text */
+function norm(v,k){if(Array.isArray(v)){const a=v.filter(x=>x!==''&&x!=null);return a.length?a:undefined}
+  if(v&&typeof v==='object'){const o={};for(const q of Object.keys(v).sort()){const x=norm(v[q],q);if(x!==undefined)o[q]=x}return Object.keys(o).length?o:undefined}
+  return v===''||v===false||v==null||(k==='s'&&!v)?undefined:v}
+const snap=()=>norm({b:S.b,m:S.m,p:S.p,h:S.h,n:S.n})||{};
+const eqBase=()=>!!BASE&&J(snap())===J(BASE);
+function toData(text){let o={};try{o=text.trim()?JSON.parse(text):{}}catch(e){}const c=clean(o);return norm({b:c.b,m:c.m,p:c.p,h:c.h,n:c.n})||{}}
+function apply(d){const set=S.set;S=clean(JSON.parse(J(d)));S.set=set}
+/* three-way merge, so ticks made on two devices are both kept: every value this device changed since the last
+   save wins, everything else comes from the repository. Sub-lesson ticks are merged one tick at a time. */
+function flat(o,pre,out){for(const k in o){const v=o[k],p=pre?pre+'\n'+k:k;v&&typeof v==='object'&&!Array.isArray(v)?flat(v,p,out):out.set(p,v)}return out}
+function merge(base,mine,theirs){const fb=flat(base,'',new Map),fm=flat(mine,'',new Map),out=flat(theirs,'',new Map);
+  for(const p of new Set([...fb.keys(),...fm.keys()])){const a=fb.get(p),b=fm.get(p);if(J(a)===J(b))continue;
+    if(/^b\n[^\n]+\ns$/.test(p)){const ch=(a|0)^(b|0),v=((out.get(p)|0)&~ch)|((b|0)&ch);v?out.set(p,v):out.delete(p)}
+    else b===undefined?out.delete(p):out.set(p,b)}
+  const o={};for(const[p,v]of out){const a=p.split('\n');let x=o;a.slice(0,-1).forEach(k=>x=x[k]=x[k]||{});x[a[a.length-1]]=v}return o}
+const utf8b64=s=>{let b='';new TextEncoder().encode(s).forEach(c=>b+=String.fromCharCode(c));return btoa(b)};
+const b64utf8=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const hhmm=()=>{const t=new Date();return String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')};
+function api(method,body,keep){return fetch(`https://api.github.com/repos/${GH.o}/${GH.r}/contents/${GH.f}`,{method,body,cache:'no-store',keepalive:!!keep,
+  headers:Object.assign({Accept:'application/vnd.github+json'},TOK?{Authorization:'Bearer '+TOK}:{})})}
+const limited=r=>(r.status===403||r.status===429)&&(r.headers.get('retry-after')||r.headers.get('x-ratelimit-remaining')==='0');
+async function pull(){let r;try{r=await api('GET')}catch(e){return{err:1}}
+  if(r.status===404)return{none:1};if(r.status===401)return{bad:1};
+  if(!r.ok){if(!TOK){try{r=await fetch(`https://raw.githubusercontent.com/${GH.o}/${GH.r}/HEAD/${GH.f}?t=${Date.now()}`,{cache:'no-store'});
+      if(r.status===404)return{none:1};if(r.ok)return{data:toData(await r.text()),sha:null}}catch(e){}}return{err:1}}
+  try{const j=await r.json();return{data:toData(b64utf8(j.content||'')),sha:j.sha||null}}catch(e){return{err:1}}}
+function meta(){try{localStorage.setItem(GMETA,J({sha:SHA,base:BASE}))}catch(e){}}
+function status(s){ST=s;if(s==='saved')AT=hhmm();syncUI()}
+function later(ms){clearTimeout(RT);RT=setTimeout(()=>{RT=0;if(!RO)TOK&&BASE&&!eqBase()?push():sync()},ms)}
+function soon(ms){status('pending');clearTimeout(PT);PT=setTimeout(()=>{PT=0;push()},ms)}
+function flush(){if(PT){clearTimeout(PT);PT=0;push(true)}}
+function changed(){save();if(RO||VIEW||!TOK||ST==='badkey'||ST==='noperm')return;soon(WAIT)}
+async function push(keep){if(!TOK||RO||VIEW)return;if(PUSHING){AGAIN=true;return}PUSHING=true;AGAIN=false;status('saving');
+  for(let i=0;i<4;i++){const s=snap();let r;
+    try{r=await api('PUT',J({message:'Update progress',content:utf8b64(J(s,null,1)+'\n'),sha:SHA||undefined}),keep)}catch(e){status('offline');later(20000);break}
+    if(r.ok){try{SHA=(await r.json()).content.sha}catch(e){SHA=null}BASE=s;meta();status('saved');break}
+    if(r.status===409||r.status===422){const p=await pull();           /* the file changed on another device: merge and try again */
+      if(p.bad){status('badkey');break}if(p.err||i===3){status('offline');later(20000);break}
+      if(p.none){SHA=null;continue}
+      SHA=p.sha;const m=merge(BASE||{},snap(),p.data);BASE=p.data;meta();
+      if(J(m)!==J(snap())){apply(m);save();render()}
+      if(J(m)===J(p.data)){status('saved');break}continue}
+    if(r.status===401){status('badkey');break}
+    if(limited(r)){status('offline');later(60000);break}
+    if(r.status===403||r.status===404){status('noperm');break}
+    status('offline');later(30000);break}
+  PUSHING=false;if(ST==='saved'&&(AGAIN||!eqBase()))soon(800)}
+async function sync(){if(RO||SYNCING||PUSHING)return;SYNCING=true;let go=false;
+  try{const p=await pull();PULLED=Date.now();
+    if(!TOK){                                                           /* no key on this device: show the repository's progress, view only */
+      if(p.data){const was=VIEW?J(snap()):'';VIEW=true;if(was!==J(p.data)){apply(p.data);render()}status('view')}
+      else if(p.none||!VIEW){if(VIEW){VIEW=false;S=load();render()}status('local')}
+      return}
+    if(p.bad){status('badkey');return}
+    if(p.err){status('offline');later(20000);return}
+    if(p.none){SHA=null;go=true;return}                                 /* first save: the file is created from this device's progress */
+    SHA=p.sha;const L=snap();let M;
+    if(BASE)M=J(L)===J(BASE)?p.data:merge(BASE,L,p.data);
+    else if(!Object.keys(L).length||J(L)===J(p.data))M=p.data;
+    else{try{localStorage.setItem(KEY+'-before-github',J(S))}catch(e){}
+      M=confirm('මෙම උපාංගයේ සුරැකි ප්‍රගතිය GitHub ගබඩාවේ ඇති ප්‍රගතියට වඩා වෙනස් ය.\n\nOK: මෙම උපාංගයේ සලකුණු හා ලකුණුද එයට එකතු කරන්න.\nCancel: GitHub ගබඩාවේ ඇති ප්‍රගතිය පමණක් භාවිත කරන්න.')?merge({},L,p.data):p.data}
+    BASE=p.data;meta();
+    if(J(M)!==J(L)){apply(M);save();render()}
+    if(J(M)===J(p.data))status('ok');else go=true}
+  finally{SYNCING=false;if(go)push()}}
+function tryKey(v,say){v=(v||'').trim();if(!v)return;
+  if(!/^(github_pat_|ghp_)\w{20,}$/.test(v)){if(say)toast('මෙය GitHub ප්‍රවේශ යතුරක් නොවේ. එය github_pat_ යන්නෙන් ආරම්භ විය යුතුය.');return}
+  if(v===TOK&&ST!=='badkey'&&ST!=='noperm')return;
+  TOK=v;try{localStorage.setItem(GKEY,v)}catch(e){}
+  if(VIEW){VIEW=false;S=load()}render();status('load');sync()}
+function syncUI(){const el=$('#sync');if(!el)return;const need=!TOK||ST==='badkey'||ST==='noperm',auto='සෑම සලකුණක්ම හා ලකුණක්ම GitHub ගබඩාවේ progress.json ගොනුවට ස්වයංක්‍රීයව සුරැකේ.',end=' ප්‍රවේශ යතුර මෙහි අලවා Enter ඔබන්න:';
+  const[cls,msg]=({load:['','GitHub ගබඩාවෙන් ප්‍රගතිය ගනිමින්…'],ok:['ok',auto],saved:['ok',auto+' අවසන් වරට සුරැකුණේ '+AT+'.'],
+    pending:['','progress.json ගොනුවට සුරකිමින්…'],saving:['','progress.json ගොනුවට සුරකිමින්…'],
+    offline:['warn','GitHub වෙත සම්බන්ධ විය නොහැක. වෙනස්කම් මෙම උපාංගයේ සුරැකී ඇත; සම්බන්ධ වූ විට ස්වයංක්‍රීයව යැවේ.'],
+    badkey:['bad','ප්‍රවේශ යතුර වලංගු නැත, නැතහොත් එහි කාලය ඉකුත් වී ඇත. වෙනස්කම් මෙම උපාංගයේ සුරැකී ඇත. නව'+end],
+    noperm:['bad',`මෙම යතුරට ${esc(GH.o)}/${esc(GH.r)} ගබඩාවට ලිවීමට අවසර නැත (Contents: Read and write අවශ්‍යයි). නිවැරදි`+end],
+    view:['warn','බැලීමට පමණි. මෙහි පෙනෙන්නේ GitHub ගබඩාවේ සුරැකි ප්‍රගතියයි. මෙම උපාංගයෙන් සලකුණු කිරීමට'+end],
+    local:['','ප්‍රගතිය දැනට සුරැකෙන්නේ මෙම උපාංගයේ පමණි. GitHub ගබඩාවට ස්වයංක්‍රීයව සුරැකීමට'+end]})[ST];
+  const sig=[RO,cls,msg,need].join('|');if(el.dataset.sig===sig)return;el.dataset.sig=sig;el.hidden=RO;el.className='sync '+cls;
+  el.innerHTML=`<span>${msg}</span>`+(need?'<input id="ghkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub ප්‍රවේශ යතුර">':'')}
 const ACT={
   async share(){const url=location.href.split('#')[0]+'#p='+await encode(S);try{await navigator.clipboard.writeText(url);toast('සබැඳිය පිටපත් විය. දැන් එය යවන්න.')}catch(e){prompt('මෙම සබැඳිය පිටපත් කරගන්න',url)}},
-  export(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='al-2027-progress.json';a.click();URL.revokeObjectURL(a.href)},
-  import(){$('#file').click()},
-  reset(){if(confirm('ඔබේ සියලු සලකුණු හා ලකුණු මෙම උපාංගයෙන් මැකේ. මෙය ආපසු ගත නොහැක. මකන්නද?')){S=blank();save();render();toast('සියල්ල මැකිණි.')}},
-  adopt(){if(confirm('මෙම උපාංගයේ දැනට ඇති ප්‍රගතිය වෙනුවට සබැඳියේ ප්‍රගතිය සුරැකේ. ඉදිරියට යන්නද?')){RO=false;history.replaceState(null,'',location.pathname+location.search);save();render();toast('මෙම උපාංගයට සුරැකිණි.')}},
-  mine(){history.replaceState(null,'',location.pathname+location.search);RO=false;S=load();render()}
+  export(){download('al-2027-progress.json')},
+  import(){if(VIEW)return toast('මෙම උපාංගය බැලීමට පමණි. පළමුව ප්‍රවේශ යතුර ඇතුළත් කරන්න.');$('#file').click()},
+  reset(){if(VIEW)return toast('මෙම උපාංගය බැලීමට පමණි. පළමුව ප්‍රවේශ යතුර ඇතුළත් කරන්න.');
+    if(confirm(TOK?'ඔබේ සියලු සලකුණු හා ලකුණු මෙම උපාංගයෙන්ද GitHub ගබඩාවේ progress.json ගොනුවෙන්ද මැකේ. මකන්නද?':'ඔබේ සියලු සලකුණු හා ලකුණු මෙම උපාංගයෙන් මැකේ. මෙය ආපසු ගත නොහැක. මකන්නද?')){const set=S.set;S=blank();S.set=set;changed();render();toast('සියල්ල මැකිණි.')}},
+  adopt(){if(confirm('මෙම උපාංගයේ දැනට ඇති ප්‍රගතිය වෙනුවට සබැඳියේ ප්‍රගතිය සුරැකේ. ඉදිරියට යන්නද?')){RO=false;VIEW=false;history.replaceState(null,'',location.pathname+location.search);save();render();TOK?changed():sync();toast('මෙම උපාංගයට සුරැකිණි.')}},
+  mine(){history.replaceState(null,'',location.pathname+location.search);RO=false;S=load();render();sync()}
 };
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.id==='file'){const f=t.files[0];if(!f)return;f.text().then(x=>{S=clean(JSON.parse(x));save();render();toast('ප්‍රගතිය ගොනුවෙන් ලැබිණි.')}).catch(()=>toast('මෙම ගොනුව කියවිය නොහැක. මෙහි බාගත් ප්‍රගති ගොනුවක් තෝරන්න.'));t.value='';return}
-  const k=t.dataset.k;if(!k||RO)return;let v=t.type==='checkbox'?t.checked:t.value.trim();
+  if(t.id==='file'){const f=t.files[0];if(!f)return;f.text().then(x=>{const set=S.set;S=clean(JSON.parse(x));S.set=set;changed();render();toast('ප්‍රගතිය ගොනුවෙන් ලැබිණි.')}).catch(()=>toast('මෙම ගොනුව කියවිය නොහැක. මෙහි බාගත් ප්‍රගති ගොනුවක් තෝරන්න.'));t.value='';return}
+  if(t.id==='ghkey'){tryKey(t.value,true);return}
+  const k=t.dataset.k;if(!k||RO||VIEW)return;let v=t.type==='checkbox'?t.checked:t.value.trim();
   if(t.type==='number'&&v!==''){v=Math.min(100,Math.max(0,+v));if(isNaN(v))v='';t.value=v}
-  setv(k,v);save();refresh()});
+  setv(k,v);changed();refresh()});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-pv],[data-act]');if(!t)return;
   if(t.dataset.tab){TAB=t.dataset.tab;render()}else if(t.dataset.pv){PV=t.dataset.pv;render()}else ACT[t.dataset.act]()});
+document.addEventListener('paste',e=>{const t=e.target;if(t.id==='ghkey')setTimeout(()=>tryKey(t.value),0)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else if(!RO&&!PT&&Date.now()-PULLED>60000)sync()});
+window.addEventListener('pagehide',flush);
+window.addEventListener('online',()=>{if(!RO)TOK&&BASE&&!eqBase()?push():sync()});
 (async function(){S=load();const m=location.hash.match(/^#p=(.+)/);
   if(m){try{S=clean(await decode(m[1]));RO=true}catch(e){S=load();setTimeout(()=>toast('සබැඳියේ ප්‍රගති දත්ත කියවිය නොහැක.'),300)}}
-  render();const cw=curWeek(),r=$('#w'+cw);if(r&&cw>3)$('#sheet').scrollTop=r.offsetTop-80})();
+  render();const cw=curWeek(),r=$('#w'+cw);if(r&&cw>3)$('#sheet').scrollTop=r.offsetTop-80;
+  if(!RO)sync()})();
 </script>
 </body>
 </html>
